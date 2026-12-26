@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BazaarX — Local Buy & Sell</title>
+  <title>X Deal — Local Buy & Sell</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -13,7 +13,7 @@
       <div class="flex items-center gap-2.5">
         <div class="w-9 h-9 rounded-xl bg-teal-700 text-white font-bold flex items-center justify-center text-lg">B</div>
         <div>
-          <div class="font-bold text-lg leading-tight">BazaarX</div>
+          <div class="font-bold text-lg leading-tight">X Deal</div>
           <span id="syncModeBadge" class="inline-block text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">Local Mode</span>
         </div>
       </div>
@@ -283,7 +283,7 @@
     }
 
     function makeSvgPhoto(label, bg1 = "#0f766e", bg2 = "#115e59") {
-      const safeLabel = String(label || "BazaarX").replace(/[<>&"]/g, "");
+      const safeLabel = String(label || "X Deal").replace(/[<>&"]/g, "");
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bg1}"/><stop offset="100%" stop-color="${bg2}"/></linearGradient></defs><rect width="400" height="240" fill="url(#g)"/><text x="200" y="128" fill="#ffffff" font-size="22" font-family="sans-serif" text-anchor="middle">${safeLabel}</text></svg>`;
       return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
     }
@@ -313,7 +313,7 @@
     }
 
     function storageKey(name) {
-      return `bazaarx_${getUserStorageScope()}_${name}_v12`;
+      return `X Deal_${getUserStorageScope()}_${name}_v12`;
     }
 
     function syncAdminButtonVisibility() {
