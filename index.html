@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BazaarX — Local Buy & Sell</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-teal-700 text-white font-bold flex items-center justify-center text-lg">B</div>
+        <div>
+          <div class="font-bold text-lg leading-tight">BazaarX</div>
+          <span id="syncModeBadge" class="inline-block text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">Local Mode</span>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2" id="navActions">
+        <select id="stateFilter" onchange="handleStateFilterChange()" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white"></select>
+        <select id="cityFilter" onchange="handleCityFilterChange()" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white"></select>
+        <button id="adminHeaderBtn" type="button" onclick="openAdminModal()" class="hidden px-3 py-1.5 rounded-lg bg-amber-500 text-black font-semibold text-sm hover:bg-amber-400 transition">🛡️ Admin</button>
+        <button id="authHeaderBtn" type="button" onclick="openAuthModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white font-semibold text-sm hover:bg-slate-700 transition">Login</button>
+        <button type="button" onclick="openSellModal()" class="px-3.5 py-1.5 rounded-lg bg-teal-700 text-white font-semibold text-sm hover:bg-teal-600 transition">+ SELL</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl w-full mx-auto px-4 py-5 flex-1 space-y-5">
+    <section class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-2.5">
+        <input id="districtFilter" oninput="renderAds()" type="text" placeholder="District (e.g. Bhopal, Jaipur)..." class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <input id="pincodeFilter" oninput="renderAds()" type="text" placeholder="Pincode (e.g. 462001)..." class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <input id="freeCityFilter" oninput="renderAds()" type="text" placeholder="Any City / Town name..." class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <input id="searchInput" oninput="renderAds()" type="text" placeholder="Search i phone, flat, duplex, car, job, या हिंदी में..." class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="requestUserGps()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-medium hover:bg-slate-50">📍 <span id="gpsBtnLabel">Use GPS</span></button>
+          <span id="gpsStatusText" class="text-xs text-slate-500">Location not set</span>
+          <select id="distanceFilter" onchange="renderAds()" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
+            <option value="all">Any Distance</option>
+            <option value="10">Within 10 km</option>
+            <option value="25">Within 25 km</option>
+            <option value="50">Within 50 km</option>
+          </select>
+          <select id="sortFilter" onchange="renderAds()" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm bg-white">
+            <option value="newest">Newest First</option>
+            <option value="price_asc">Price: Low to High</option>
+            <option value="price_desc">Price: High to Low</option>
+          </select>
+        </div>
+        <button type="button" onclick="saveCurrentSearch()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-sm font-medium">🔖 Save Search</button>
+      </div>
+
+      <div id="savedSearchesBar" class="flex flex-wrap gap-2"></div>
+      <div id="blockedUsersBar" class="flex flex-wrap gap-2"></div>
+    </section>
+
+    <section class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap gap-1.5" id="tabButtons">
+        <button type="button" data-tab="home" onclick="setActiveTab('home')" class="tab-btn px-3 py-1.5 rounded-lg bg-teal-700 text-white text-sm font-semibold">🏠 Home</button>
+        <button type="button" data-tab="saved" onclick="setActiveTab('saved')" class="tab-btn px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-sm font-medium">❤️ Saved (<span id="favCount">0</span>)</button>
+        <button type="button" data-tab="recent" onclick="setActiveTab('recent')" class="tab-btn px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-sm font-medium">🕒 Recent (<span id="recentCount">0</span>)</button>
+        <button type="button" data-tab="chats" onclick="setActiveTab('chats')" class="tab-btn px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-sm font-medium">💬 Chats</button>
+        <button type="button" data-tab="mine" onclick="setActiveTab('mine')" class="tab-btn px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-sm font-medium">📦 My Ads (<span id="myAdsCount">0</span>)</button>
+      </div>
+      <div id="categoryChips" class="flex flex-wrap gap-1.5"></div>
+    </section>
+
+    <section>
+      <h2 id="feedHeading" class="text-lg font-bold mb-3">Fresh Recommendations</h2>
+      <div id="adsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+    </section>
+  </main>
+
+  <!-- Auth Modal -->
+  <div id="authModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-lg">Account</h3>
+        <button type="button" onclick="closeAuthModal()" class="text-slate-500 hover:text-slate-800 text-xl">&times;</button>
+      </div>
+      <p id="authStatusSub" class="text-sm text-slate-600"></p>
+      <div id="loggedInBox" class="hidden space-y-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+        <div id="loggedInEmail" class="font-semibold text-sm"></div>
+        <div id="loggedInRoleBadge" class="inline-block text-xs px-2.5 py-1 rounded-full bg-teal-100 text-teal-800 font-semibold"></div>
+        <div>
+          <button type="button" onclick="handleSignOut()" class="px-3.5 py-1.5 rounded-lg bg-rose-600 text-white text-sm font-semibold">Sign Out</button>
+        </div>
+      </div>
+      <form id="authForm" onsubmit="handleAuthSubmit(event)" class="space-y-3">
+        <input id="authEmail" type="email" required placeholder="Email" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <input id="authPassword" type="password" required placeholder="Password" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <div class="flex gap-2">
+          <button type="submit" data-mode="signin" class="flex-1 py-2 rounded-lg bg-teal-700 text-white font-semibold text-sm">Sign In</button>
+          <button type="submit" data-mode="signup" class="flex-1 py-2 rounded-lg bg-slate-200 text-slate-800 font-semibold text-sm">Create Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Sell Modal -->
+  <div id="sellModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-5 space-y-3 my-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-lg">Post New Ad</h3>
+        <button type="button" onclick="closeSellModal()" class="text-slate-500 hover:text-slate-800 text-xl">&times;</button>
+      </div>
+      <form id="sellForm" onsubmit="handleAdSubmit(event)" class="space-y-3">
+        <input id="adTitle" type="text" required placeholder="Ad Title *" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label id="adPriceLabel" class="block text-xs font-medium mb-1">Price (₹) *</label>
+            <input id="adPrice" type="number" required min="0" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium mb-1">Condition</label>
+            <select id="adCondition" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+              <option value="Like New">Like New</option>
+              <option value="Good">Good</option>
+              <option value="Fair">Fair</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <select id="adCategory" onchange="handleFormCategoryChange()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"></select>
+          <select id="adSubcategory" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"></select>
+        </div>
+        <div id="formCarFields" class="hidden grid grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-lg">
+          <input id="carModel" type="text" placeholder="Car Model" class="border rounded px-2.5 py-1.5 text-sm" />
+          <input id="carFuel" type="text" placeholder="Fuel (Petrol/Diesel/EV)" class="border rounded px-2.5 py-1.5 text-sm" />
+          <input id="carYear" type="number" placeholder="Year" class="border rounded px-2.5 py-1.5 text-sm" />
+          <input id="carKm" type="number" placeholder="KM Driven" class="border rounded px-2.5 py-1.5 text-sm" />
+        </div>
+        <div id="formPropertyFields" class="hidden grid grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-lg">
+          <input id="propPurpose" type="text" placeholder="For Sale / Rent" class="border rounded px-2.5 py-1.5 text-sm" />
+          <input id="propBhk" type="text" placeholder="BHK (e.g. 2 BHK)" class="border rounded px-2.5 py-1.5 text-sm" />
+          <input id="propArea" type="number" placeholder="Area (sq.ft)" class="border rounded px-2.5 py-1.5 text-sm" />
+          <input id="propFurnishing" type="text" placeholder="Furnishing" class="border rounded px-2.5 py-1.5 text-sm" />
+        </div>
+        <div id="formJobFields" class="hidden bg-slate-50 p-2.5 rounded-lg">
+          <input id="jobMode" type="text" placeholder="On-Site / Remote / Hybrid" class="w-full border rounded px-2.5 py-1.5 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <select id="adState" onchange="handleFormStateChange()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"></select>
+          <select id="adCity" onchange="toggleFormCustomCity()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"></select>
+        </div>
+        <div id="formCustomCityWrap" class="hidden">
+          <input id="adCustomCity" type="text" placeholder="Enter City / Town" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <input id="adDistrict" type="text" placeholder="District" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <input id="adPincode" type="text" placeholder="Pincode" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <input id="adSeller" type="text" placeholder="Seller Name" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <input id="adPhone" type="text" placeholder="Phone Number" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <textarea id="adDesc" rows="2" placeholder="Description..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+        <button type="submit" class="w-full py-2.5 rounded-lg bg-teal-700 text-white font-semibold text-sm">Publish Ad</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin Modal -->
+  <div id="adminModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-3xl w-full p-5 space-y-4 my-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-lg">🛡️ Admin Moderation Panel</h3>
+        <button type="button" onclick="closeAdminModal()" class="text-slate-500 hover:text-slate-800 text-xl">&times;</button>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="adminTabReports" type="button" onclick="switchAdminSubtab('reports')" class="bg-teal-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Reports (<span id="adminReportCount">0</span>)</button>
+        <button id="adminTabAds" type="button" onclick="switchAdminSubtab('ads')" class="bg-slate-100 text-slate-700 text-xs font-bold px-3 py-1.5 rounded-lg">All Ads (<span id="adminAllAdsCount">0</span>)</button>
+      </div>
+      <div id="adminListContainer" class="space-y-2.5 max-h-[65vh] overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://knfwgmbssganwnzlhvcu.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_y3fy-IhQGLANjDc-uUvdHw_yF-fXNZ5";
+
+    let supabaseClient = null;
+    if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) {
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    }
+
+    const CATEGORY_TREE = {
+      Mobiles: ["Android Phones", "iPhones", "Tablets", "Smartwatches & Accessories"],
+      Bikes: ["Motorcycles", "Scooters", "Electric Two-Wheelers", "Spare Parts & Helmets"],
+      Cars: ["Hatchback", "Sedan", "SUV", "Car Accessories"],
+      Electronics: ["Laptops & Computers", "Cameras", "TV & Audio", "Gaming & Gadgets"],
+      "Home Appliances": ["Refrigerators", "Washing Machines", "AC & Coolers", "Microwave & Kitchen"],
+      Furniture: ["Sofa & Living Room", "Beds & Mattresses", "Dining & Tables", "Wardrobes & Office"],
+      Property: ["Flat", "Duplex", "Plot / Land", "PG / Hostel", "Commercial / Shop"],
+      Jobs: ["Full-Time Job", "Part-Time Job", "Work From Home", "Internship", "Field / Delivery"],
+      Fashion: ["Men Wear", "Women Wear", "Footwear", "Watches & Bags"],
+      "Books & Sports": ["Books & Study", "Cycles & Fitness", "Cricket & Sports", "Musical Instruments"],
+      Services: ["Home Repair & AC", "Tutors & Classes", "Movers & Cleaning", "Event & Tech Help"],
+      Others: ["General Items"]
+    };
+
+    const CATEGORIES = ["All", ...Object.keys(CATEGORY_TREE)];
+
+    const STATE_CITIES = {
+      "Madhya Pradesh": {
+        Bhopal: { lat: 23.2599, lng: 77.4126, district: "Bhopal", pincode: "462001" },
+        Indore: { lat: 22.7196, lng: 75.8577, district: "Indore", pincode: "452001" },
+        Jabalpur: { lat: 23.1815, lng: 79.9864, district: "Jabalpur", pincode: "482001" }
+      },
+      Maharashtra: {
+        Mumbai: { lat: 19.0760, lng: 72.8777, district: "Mumbai Suburban", pincode: "400001" },
+        Pune: { lat: 18.5204, lng: 73.8567, district: "Pune", pincode: "411001" }
+      },
+      Delhi: {
+        "New Delhi": { lat: 28.6139, lng: 77.2090, district: "New Delhi", pincode: "110001" }
+      },
+      Rajasthan: {
+        Jaipur: { lat: 26.9124, lng: 75.7873, district: "Jaipur", pincode: "302001" }
+      },
+      "Uttar Pradesh": {
+        Lucknow: { lat: 26.8467, lng: 80.9462, district: "Lucknow", pincode: "226001" },
+        Noida: { lat: 28.5355, lng: 77.3910, district: "Gautam Buddha Nagar", pincode: "201301" }
+      }
+    };
+
+    function isUuid(val) {
+      return typeof val === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(val);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function normalizeSearchText(str) {
+      return String(str || "")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, " ")
+        .replace(/\bi\s+phone\b/g, "iphone")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function makeCityKey(st, ct) {
+      return `${String(st || "").trim()}::${String(ct || "").trim()}`;
+    }
+
+    function getAllCityMeta() {
+      const map = {};
+      Object.entries(STATE_CITIES).forEach(([st, cities]) => {
+        Object.entries(cities).forEach(([ct, info]) => {
+          map[makeCityKey(st, ct)] = { ...info, state: st, city: ct };
+        });
+      });
+      return map;
+    }
+
+    function findCityMeta(stateName, cityName) {
+      const map = getAllCityMeta();
+      if (stateName && cityName && map[makeCityKey(stateName, cityName)]) {
+        return map[makeCityKey(stateName, cityName)];
+      }
+      return Object.values(map).find(m => m.city.toLowerCase() === String(cityName || "").toLowerCase()) || null;
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function makeSvgPhoto(label, bg1 = "#0f766e", bg2 = "#115e59") {
+      const safeLabel = String(label || "BazaarX").replace(/[<>&"]/g, "");
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bg1}"/><stop offset="100%" stop-color="${bg2}"/></linearGradient></defs><rect width="400" height="240" fill="url(#g)"/><text x="200" y="128" fill="#ffffff" font-size="22" font-family="sans-serif" text-anchor="middle">${safeLabel}</text></svg>`;
+      return "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg);
+    }
+
+    const DEFAULT_ADS = [
+      { id: "ad_1", title: "iPhone 13 128GB Midnight", price: 36500, status: "approved", category: "Mobiles", subcategory: "iPhones", state: "Madhya Pradesh", district: "Bhopal", city: "Bhopal", pincode: "462001", coords: { lat: 23.2599, lng: 77.4126, isGps: true }, condition: "Like New", seller: "Ananya Verma", isMine: false, createdAt: Date.now() - 86400000, desc: "Clean condition with original box.", photos: [makeSvgPhoto("iPhone 13", "#1d4ed8", "#1e40af")] },
+      { id: "ad_2", title: "3BHK Independent Duplex House", price: 5400000, status: "approved", category: "Property", subcategory: "Duplex", state: "Madhya Pradesh", district: "Bhopal", city: "Bhopal", pincode: "462016", coords: { lat: 23.2156, lng: 77.4304, isGps: true }, condition: "Like New", seller: "Rajeshwar Joshi", isMine: false, createdAt: Date.now() - 43200000, desc: "1850 sq.ft duplex with parking.", photos: [makeSvgPhoto("Duplex House", "#047857", "#065f46")] }
+    ];
+
+    let state = {
+      ads: [],
+      favorites: [],
+      recentlyViewed: [],
+      savedSearches: [],
+      blockedUsers: [],
+      reports: [],
+      activeTab: "home",
+      selectedCategory: "All",
+      userGps: null,
+      currentUser: null,
+      isServerAdmin: false,
+      adminSubtab: "reports"
+    };
+
+    function getUserStorageScope() {
+      return state.currentUser?.id ? `u_${state.currentUser.id}` : "guest";
+    }
+
+    function storageKey(name) {
+      return `bazaarx_${getUserStorageScope()}_${name}_v12`;
+    }
+
+    function syncAdminButtonVisibility() {
+      const show = Boolean(supabaseClient && state.currentUser && state.isServerAdmin);
+      const btn = document.getElementById("adminHeaderBtn");
+      if (btn) btn.classList.toggle("hidden", !show);
+      if (!show) closeAdminModal();
+    }
+
+    async function checkServerAdminRole() {
+      state.isServerAdmin = false;
+      if (!supabaseClient || !state.currentUser) {
+        syncAdminButtonVisibility();
+        return;
+      }
+
+      const { data, error } = await supabaseClient
+        .from("profiles")
+        .select("role")
+        .eq("id", state.currentUser.id)
+        .maybeSingle();
+
+      if (!error && data?.role === "admin") {
+        state.isServerAdmin = true;
+      } else {
+        const { data: rpcAdmin } = await supabaseClient.rpc("is_admin");
+        if (Boolean(rpcAdmin)) state.isServerAdmin = true;
+      }
+
+      syncAdminButtonVisibility();
+    }
+
+    async function openAdminModal() {
+      if (!supabaseClient || !state.currentUser || !state.isServerAdmin) {
+        alert("Admin access requires an account with role = 'admin' in Supabase profiles.");
+        return;
+      }
+      document.getElementById("adminModal").classList.remove("hidden");
+      await refreshAdminData();
+    }
+
+    function closeAdminModal() {
+      document.getElementById("adminModal").classList.add("hidden");
+    }
+
+    function switchAdminSubtab(sub) {
+      state.adminSubtab = sub;
+      document.getElementById("adminTabReports").className = sub === "reports"
+        ? "bg-teal-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg"
+        : "bg-slate-100 text-slate-700 text-xs font-bold px-3 py-1.5 rounded-lg";
+      document.getElementById("adminTabAds").className = sub === "ads"
+        ? "bg-teal-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg"
+        : "bg-slate-100 text-slate-700 text-xs font-bold px-3 py-1.5 rounded-lg";
+      renderAdminPanel();
+    }
+
+    async function refreshAdminData() {
+      await fetchCloudAds();
+      if (supabaseClient && state.isServerAdmin) {
+        const { data, error } = await supabaseClient
+          .from("reports")
+          .select("id, ad_id, reporter_id, reason, notes, status, created_at, ads(title, seller_name)")
+          .order("created_at", { ascending: false });
+        if (!error && Array.isArray(data)) {
+          state.reports = data.map(r => ({
+            id: r.id,
+            adId: r.ad_id,
+            adTitle: r.ads?.title || r.ad_id,
+            seller: r.ads?.seller_name || "Unknown",
+            reason: r.reason,
+            notes: r.notes || "",
+            status: r.status || "open"
+          }));
+        }
+      }
+      renderAdminPanel();
+    }
+
+    function renderAdminPanel() {
+      document.getElementById("adminReportCount").textContent = state.reports.length;
+      document.getElementById("adminAllAdsCount").textContent = state.ads.length;
+      const box = document.getElementById("adminListContainer");
+
+      if (state.adminSubtab === "reports") {
+        if (!state.reports.length) {
+          box.innerHTML = `<div class="p-4 text-sm text-slate-500 bg-slate-50 rounded-xl">No reports found in cloud.</div>`;
+          return;
+        }
+        box.innerHTML = state.reports.map(r => `
+          <div class="border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-sm">${escapeHtml(r.reason)} (${escapeHtml(r.status || "open")})</div>
+              <div class="text-sm font-medium">${escapeHtml(r.adTitle || r.adId)}</div>
+              <div class="text-xs text-slate-500">Seller: ${escapeHtml(r.seller || "Unknown")}${r.notes ? " • " + escapeHtml(r.notes) : ""}</div>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" onclick="adminModerateAd('${r.adId}', 'rejected', '${r.id}')" class="px-2.5 py-1 rounded bg-amber-100 text-amber-900 text-xs font-semibold">Reject Ad</button>
+              <button type="button" onclick="adminModerateAd('${r.adId}', 'delete', '${r.id}')" class="px-2.5 py-1 rounded bg-rose-100 text-rose-800 text-xs font-semibold">Delete Ad</button>
+            </div>
+          </div>
+        `).join("");
+      } else {
+        box.innerHTML = state.ads.map(ad => `
+          <div class="border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-sm">${escapeHtml(ad.title)} <span class="text-xs px-2 py-0.5 rounded bg-slate-100">${escapeHtml(ad.status || "approved")}</span></div>
+              <div class="text-xs text-slate-500">${formatPrice(ad.price, ad.category === "Jobs")} • ${escapeHtml(ad.category)} • ${escapeHtml(ad.city)}</div>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" onclick="adminModerateAd('${ad.id}', 'approved')" class="px-2.5 py-1 rounded bg-emerald-100 text-emerald-900 text-xs font-semibold">Approve</button>
+              <button type="button" onclick="adminModerateAd('${ad.id}', 'rejected')" class="px-2.5 py-1 rounded bg-amber-100 text-amber-900 text-xs font-semibold">Reject</button>
+              <button type="button" onclick="adminModerateAd('${ad.id}', 'delete')" class="px-2.5 py-1 rounded bg-rose-100 text-rose-800 text-xs font-semibold">Delete</button>
+            </div>
+          </div>
+        `).join("");
+      }
+    }
+
+    async function adminModerateAd(adId, action, reportId = null) {
+      if (!supabaseClient || !state.currentUser || !state.isServerAdmin) {
+        alert("Unauthorized: Server admin role required.");
+        return;
+      }
+      if (!isUuid(adId)) {
+        alert("Cannot moderate non-UUID demo ad on server.");
+        return;
+      }
+
+      if (action === "delete") {
+        if (!confirm("Permanently delete this listing from database?")) return;
+        const { error } = await supabaseClient.from("ads").delete().eq("id", adId);
+        if (error) return alert("Delete failed: " + error.message);
+        state.ads = state.ads.filter(a => a.id !== adId);
+      } else {
+        const { error } = await supabaseClient.from("ads").update({ status: action }).eq("id", adId);
+        if (error) return alert("Status update failed: " + error.message);
+        const target = state.ads.find(a => a.id === adId);
+        if (target) target.status = action;
+      }
+
+      if (reportId && isUuid(reportId)) {
+        const nextReportStatus = action === "delete" ? "resolved" : action;
+        await supabaseClient.from("reports").update({ status: nextReportStatus }).eq("id", reportId);
+        state.reports = state.reports.filter(r => r.id !== reportId);
+      }
+
+      saveState();
+      renderAds();
+      renderAdminPanel();
+    }
+
+    async function initAuthAndCloud() {
+      const badge = document.getElementById("syncModeBadge");
+      if (!supabaseClient) {
+        badge.textContent = "Local Mode";
+        loadStateForCurrentScope();
+        syncAuthUi();
+        renderAds();
+        return;
+      }
+      badge.textContent = "Supabase Live";
+      const { data } = await supabaseClient.auth.getSession();
+      state.currentUser = data?.session?.user || null;
+      loadStateForCurrentScope();
+      await checkServerAdminRole();
+      syncAuthUi();
+      await fetchCloudAds();
+
+      supabaseClient.auth.onAuthStateChange(async (_event, session) => {
+        state.currentUser = session?.user || null;
+        loadStateForCurrentScope();
+        await checkServerAdminRole();
+        syncAuthUi();
+        await fetchCloudAds();
+      });
+    }
+
+    function syncAuthUi() {
+      const btn = document.getElementById("authHeaderBtn");
+      const loggedBox = document.getElementById("loggedInBox");
+      const authForm = document.getElementById("authForm");
+      const sub = document.getElementById("authStatusSub");
+      const roleBadge = document.getElementById("loggedInRoleBadge");
+
+      if (!supabaseClient) {
+        btn.textContent = "Login";
+        sub.textContent = "Local mode active.";
+        loggedBox.classList.add("hidden");
+        authForm.classList.remove("hidden");
+        return;
+      }
+
+      if (state.currentUser) {
+        btn.textContent = (state.currentUser.email || "User").split("@")[0].slice(0, 10);
+        sub.textContent = "Signed in with Supabase";
+        document.getElementById("loggedInEmail").textContent = state.currentUser.email || "";
+        roleBadge.textContent = state.isServerAdmin ? "Role: Admin (Server Verified)" : "Role: Standard User";
+        loggedBox.classList.remove("hidden");
+        authForm.classList.add("hidden");
+      } else {
+        btn.textContent = "Login";
+        sub.textContent = "Sign in or create an account to sync ads";
+        loggedBox.classList.add("hidden");
+        authForm.classList.remove("hidden");
+      }
+    }
+
+    function openAuthModal() {
+      syncAuthUi();
+      document.getElementById("authModal").classList.remove("hidden");
+    }
+
+    function closeAuthModal() {
+      document.getElementById("authModal").classList.add("hidden");
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      if (!supabaseClient) return;
+      const mode = e.submitter?.dataset?.mode || "signin";
+      const email = document.getElementById("authEmail").value.trim();
+      const password = document.getElementById("authPassword").value;
+
+      if (mode === "signup") {
+        const { error } = await supabaseClient.auth.signUp({ email, password });
+        if (error) return alert(error.message);
+        alert("Account created! Check email if confirmation is enabled.");
+      } else {
+        const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        if (error) return alert(error.message);
+        closeAuthModal();
+      }
+    }
+
+    async function handleSignOut() {
+      if (!supabaseClient) return;
+      await supabaseClient.auth.signOut();
+      closeAuthModal();
+    }
+
+    async function fetchCloudAds() {
+      if (!supabaseClient) return;
+      const { data, error } = await supabaseClient.from("ads").select("*").order("created_at", { ascending: false });
+      if (error || !Array.isArray(data)) return;
+      state.ads = data.map(row => ({
+        id: row.id,
+        userId: row.user_id,
+        title: row.title,
+        price: row.price,
+        status: row.status || "pending",
+        category: row.category,
+        subcategory: row.subcategory || "",
+        state: row.state || "",
+        district: row.district || "",
+        city: row.city || "",
+        pincode: row.pincode || "",
+        coords: (typeof row.lat === "number" && typeof row.lng === "number") ? { lat: row.lat, lng: row.lng, isGps: true } : null,
+        photos: Array.isArray(row.photos) && row.photos.length ? row.photos : [makeSvgPhoto(row.title)],
+        desc: row.description || "",
+        seller: row.seller_name || "Verified Seller",
+        condition: row.condition || "Good",
+        isMine: Boolean(state.currentUser && row.user_id === state.currentUser.id),
+        createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now()
+      }));
+      updateCounts();
+      renderAds();
+    }
+
+    function openSellModal() {
+      if (supabaseClient && !state.currentUser) {
+        alert("Please sign in first to post an ad.");
+        openAuthModal();
+        return;
+      }
+      document.getElementById("sellModal").classList.remove("hidden");
+    }
+
+    function closeSellModal() {
+      document.getElementById("sellModal").classList.add("hidden");
+    }
+
+    async function handleAdSubmit(e) {
+      e.preventDefault();
+      const title = document.getElementById("adTitle").value.trim();
+      const price = Number(document.getElementById("adPrice").value || 0);
+      const category = document.getElementById("adCategory").value;
+      const subcategory = document.getElementById("adSubcategory").value;
+      const stateVal = document.getElementById("adState").value;
+      const citySelect = document.getElementById("adCity").value;
+      const cityVal = citySelect === "__OTHER__" ? document.getElementById("adCustomCity").value.trim() : citySelect;
+      const district = document.getElementById("adDistrict").value.trim();
+      const pincode = document.getElementById("adPincode").value.trim();
+      const seller = document.getElementById("adSeller").value.trim() || "Seller";
+      const condition = document.getElementById("adCondition").value;
+      const desc = document.getElementById("adDesc").value.trim();
+
+      if (supabaseClient && state.currentUser) {
+        const payload = {
+          user_id: state.currentUser.id,
+          title,
+          price,
+          status: state.isServerAdmin ? "approved" : "pending",
+          category,
+          subcategory,
+          state: stateVal,
+          district,
+          city: cityVal,
+          pincode,
+          seller_name: seller,
+          condition,
+          description: desc,
+          photos: [makeSvgPhoto(title)]
+        };
+        const { error } = await supabaseClient.from("ads").insert(payload);
+        if (error) return alert("Failed to publish ad: " + error.message);
+        alert(state.isServerAdmin ? "Ad published!" : "Ad submitted for admin approval!");
+        await fetchCloudAds();
+      } else {
+        state.ads.unshift({
+          id: "local_" + Date.now(),
+          title,
+          price,
+          status: "approved",
+          category,
+          subcategory,
+          state: stateVal,
+          district,
+          city: cityVal,
+          pincode,
+          seller,
+          condition,
+          desc,
+          isMine: true,
+          createdAt: Date.now(),
+          photos: [makeSvgPhoto(title)]
+        });
+        saveState();
+        renderAds();
+      }
+      document.getElementById("sellForm").reset();
+      closeSellModal();
+    }
+
+    function populateLocationAndCategorySelects() {
+      const states = Object.keys(STATE_CITIES);
+      document.getElementById("stateFilter").innerHTML = `<option value="All">All States</option>` + states.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+      document.getElementById("adState").innerHTML = states.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+      populateCityFilterOptions("All");
+      populateFormCityOptions(states[0]);
+      document.getElementById("adCategory").innerHTML = Object.keys(CATEGORY_TREE).map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+      handleFormCategoryChange();
+
+      document.getElementById("categoryChips").innerHTML = CATEGORIES.map(cat => {
+        const active = state.selectedCategory === cat;
+        return `<button type="button" onclick="selectCategory('${escapeHtml(cat)}')" class="px-3 py-1 rounded-full text-xs font-semibold ${active ? "bg-teal-700 text-white" : "bg-white border border-slate-200 text-slate-700"}">${escapeHtml(cat)}</button>`;
+      }).join("");
+    }
+
+    function populateCityFilterOptions(selectedState) {
+      const cityFilter = document.getElementById("cityFilter");
+      const cities = (selectedState && selectedState !== "All" && STATE_CITIES[selectedState])
+        ? Object.keys(STATE_CITIES[selectedState])
+        : [...new Set(Object.values(getAllCityMeta()).map(m => m.city))];
+      cityFilter.innerHTML = `<option value="All">All Cities</option>` + cities.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+    }
+
+    function populateFormCityOptions(selectedState) {
+      const adCity = document.getElementById("adCity");
+      const cities = (selectedState && STATE_CITIES[selectedState])
+        ? Object.keys(STATE_CITIES[selectedState])
+        : [...new Set(Object.values(getAllCityMeta()).map(m => m.city))];
+      adCity.innerHTML = cities.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("") + `<option value="__OTHER__">Other City / Town...</option>`;
+      toggleFormCustomCity();
+    }
+
+    function handleStateFilterChange() {
+      populateCityFilterOptions(document.getElementById("stateFilter").value);
+      renderAds();
+    }
+
+    function handleCityFilterChange() {
+      renderAds();
+    }
+
+    function handleFormStateChange() {
+      populateFormCityOptions(document.getElementById("adState").value);
+    }
+
+    function toggleFormCustomCity() {
+      document.getElementById("formCustomCityWrap").classList.toggle("hidden", document.getElementById("adCity").value !== "__OTHER__");
+    }
+
+    function handleFormCategoryChange() {
+      const cat = document.getElementById("adCategory").value;
+      const subs = CATEGORY_TREE[cat] || ["General Items"];
+      document.getElementById("adSubcategory").innerHTML = subs.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+      document.getElementById("adPriceLabel").textContent = cat === "Jobs" ? "Monthly Salary (₹) *" : "Price (₹) *";
+      document.getElementById("formCarFields").classList.toggle("hidden", cat !== "Cars");
+      document.getElementById("formPropertyFields").classList.toggle("hidden", cat !== "Property");
+      document.getElementById("formJobFields").classList.toggle("hidden", cat !== "Jobs");
+    }
+
+    function selectCategory(cat) {
+      state.selectedCategory = cat;
+      populateLocationAndCategorySelects();
+      renderAds();
+    }
+
+    function setActiveTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        const isCurrent = btn.dataset.tab === tab;
+        btn.className = isCurrent
+          ? "tab-btn px-3 py-1.5 rounded-lg bg-teal-700 text-white text-sm font-semibold"
+          : "tab-btn px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-sm font-medium";
+      });
+      renderAds();
+    }
+
+    function loadStateForCurrentScope() {
+      try {
+        const savedAds = JSON.parse(localStorage.getItem(storageKey("ads")) || "null");
+        if (Array.isArray(savedAds) && !supabaseClient) state.ads = savedAds;
+        else if (!supabaseClient) state.ads = [...DEFAULT_ADS];
+      } catch {
+        state.ads = !supabaseClient ? [...DEFAULT_ADS] : [];
+      }
+      try { state.favorites = JSON.parse(localStorage.getItem(storageKey("favs")) || "[]"); } catch { state.favorites = []; }
+      try { state.recentlyViewed = JSON.parse(localStorage.getItem(storageKey("recent")) || "[]"); } catch { state.recentlyViewed = []; }
+      try { state.savedSearches = JSON.parse(localStorage.getItem(storageKey("searches")) || "[]"); } catch { state.savedSearches = []; }
+      updateCounts();
+      renderSavedSearches();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(storageKey("ads"), JSON.stringify(state.ads));
+        localStorage.setItem(storageKey("favs"), JSON.stringify(state.favorites));
+        localStorage.setItem(storageKey("recent"), JSON.stringify(state.recentlyViewed));
+        localStorage.setItem(storageKey("searches"), JSON.stringify(state.savedSearches));
+      } catch {}
+      updateCounts();
+      renderSavedSearches();
+    }
+
+    function updateCounts() {
+      document.getElementById("favCount").textContent = state.favorites.length;
+      document.getElementById("recentCount").textContent = state.recentlyViewed.length;
+      document.getElementById("myAdsCount").textContent = state.ads.filter(a => a.isMine).length;
+    }
+
+    function formatPrice(num, isJob = false) {
+      const formatted = "₹" + Number(num || 0).toLocaleString("en-IN");
+      return isJob ? `${formatted}/mo` : formatted;
+    }
+
+    function toggleFavorite(id) {
+      if (state.favorites.includes(id)) {
+        state.favorites = state.favorites.filter(x => x !== id);
+      } else {
+        state.favorites.push(id);
+      }
+      saveState();
+      renderAds();
+    }
+
+    function saveCurrentSearch() {
+      const q = document.getElementById("searchInput").value.trim();
+      if (!q) return alert("Type a search term first.");
+      if (!state.savedSearches.includes(q)) state.savedSearches.push(q);
+      saveState();
+    }
+
+    function renderSavedSearches() {
+      const bar = document.getElementById("savedSearchesBar");
+      bar.innerHTML = state.savedSearches.map(q => `<button type="button" onclick="applySavedSearch('${escapeHtml(q)}')" class="text-xs bg-teal-50 text-teal-800 border border-teal-200 px-2.5 py-1 rounded-full">🔖 ${escapeHtml(q)}</button>`).join("");
+    }
+
+    function applySavedSearch(q) {
+      document.getElementById("searchInput").value = q;
+      renderAds();
+    }
+
+    function renderBlockedUsersBar() {}
+
+    function requestUserGps() {
+      const statusEl = document.getElementById("gpsStatusText");
+      if (!navigator.geolocation) {
+        statusEl.textContent = "GPS not supported";
+        return;
+      }
+      statusEl.textContent = "Requesting GPS...";
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          state.userGps = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          document.getElementById("gpsBtnLabel").textContent = "GPS On";
+          statusEl.textContent = `${pos.coords.latitude.toFixed(2)}, ${pos.coords.longitude.toFixed(2)}`;
+          renderAds();
+        },
+        () => {
+          statusEl.textContent = "GPS unavailable — use State/City filter";
+        }
+      );
+    }
+
+    function renderAds() {
+      const grid = document.getElementById("adsGrid");
+      const st = document.getElementById("stateFilter").value;
+      const ct = document.getElementById("cityFilter").value;
+      const dist = document.getElementById("districtFilter").value.trim().toLowerCase();
+      const pin = document.getElementById("pincodeFilter").value.trim();
+      const freeCity = document.getElementById("freeCityFilter").value.trim().toLowerCase();
+      const q = normalizeSearchText(document.getElementById("searchInput").value);
+      const maxKm = document.getElementById("distanceFilter").value;
+      const sort = document.getElementById("sortFilter").value;
+
+      let list = state.ads.filter(ad => {
+        if (state.activeTab === "home") {
+          if (ad.status && ad.status !== "approved" && !ad.isMine && !state.isServerAdmin) return false;
+        } else if (state.activeTab === "saved") {
+          if (!state.favorites.includes(ad.id)) return false;
+        } else if (state.activeTab === "recent") {
+          if (!state.recentlyViewed.includes(ad.id)) return false;
+        } else if (state.activeTab === "mine") {
+          if (!ad.isMine) return false;
+        } else if (state.activeTab === "chats") {
+          return false;
+        }
+
+        if (state.selectedCategory !== "All" && ad.category !== state.selectedCategory) return false;
+        if (st && st !== "All" && ad.state !== st) return false;
+        if (ct && ct !== "All" && ad.city !== ct) return false;
+        if (dist && !String(ad.district || "").toLowerCase().includes(dist)) return false;
+        if (pin && !String(ad.pincode || "").startsWith(pin)) return false;
+        if (freeCity && !String(ad.city || "").toLowerCase().includes(freeCity)) return false;
+
+        if (q) {
+          const hay = normalizeSearchText(`${ad.title} ${ad.category} ${ad.subcategory} ${ad.city} ${ad.desc}`);
+          if (!hay.includes(q)) return false;
+        }
+
+        if (maxKm !== "all" && state.userGps) {
+          const meta = ad.coords || findCityMeta(ad.state, ad.city);
+          if (!meta) return false;
+          if (haversineKm(state.userGps.lat, state.userGps.lng, meta.lat, meta.lng) > Number(maxKm)) return false;
+        }
+
+        return true;
+      });
+
+      if (sort === "price_asc") list.sort((a, b) => Number(a.price) - Number(b.price));
+      else if (sort === "price_desc") list.sort((a, b) => Number(b.price) - Number(a.price));
+      else list.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+
+      if (state.activeTab === "chats") {
+        grid.innerHTML = `<div class="col-span-full bg-white p-6 rounded-xl border border-slate-200 text-sm text-slate-600">Select any listing card or use your Supabase messages table to view conversations.</div>`;
+        return;
+      }
+
+      if (!list.length) {
+        grid.innerHTML = `<div class="col-span-full bg-white p-6 rounded-xl border border-slate-200 text-sm text-slate-500">No matching listings found.</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(ad => {
+        const isFav = state.favorites.includes(ad.id);
+        const photo = Array.isArray(ad.photos) && ad.photos[0] ? ad.photos[0] : makeSvgPhoto(ad.title);
+        return `
+          <article class="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col justify-between">
+            <div>
+              <img src="${escapeHtml(photo)}" alt="${escapeHtml(ad.title)}" class="w-full h-44 object-cover bg-slate-100" />
+              <div class="p-3.5 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-base text-teal-800">${formatPrice(ad.price, ad.category === "Jobs")}</span>
+                  <span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700">${escapeHtml(ad.status || "approved")}</span>
+                </div>
+                <h3 class="font-semibold text-sm line-clamp-1">${escapeHtml(ad.title)}</h3>
+                <p class="text-xs text-slate-500">${escapeHtml(ad.category)} • ${escapeHtml(ad.city || "")}${ad.state ? ", " + escapeHtml(ad.state) : ""}</p>
+              </div>
+            </div>
+            <div class="px-3.5 pb-3.5 flex items-center justify-between pt-2 border-t border-slate-100">
+              <span class="text-xs text-slate-500">${escapeHtml(ad.seller || "Seller")}</span>
+              <button type="button" onclick="toggleFavorite('${escapeHtml(ad.id)}')" class="text-xs font-semibold px-2.5 py-1 rounded-lg ${isFav ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-700"}">${isFav ? "❤️ Saved" : "🤍 Save"}</button>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    document.addEventListener("DOMContentLoaded", async () => {
+      populateLocationAndCategorySelects();
+      await initAuthAndCloud();
+    });
+  </script>
+</body>
+</html>
