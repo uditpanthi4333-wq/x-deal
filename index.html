@@ -35,7 +35,6 @@
     .hidden { display: none !important; }
     .container { max-width: 1200px; margin: 0 auto; padding: 14px; }
 
-    /* Header & Nav */
     header {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
@@ -100,7 +99,6 @@
     }
     .badge-warn { background: var(--accent); }
 
-    /* Status Strip */
     .status-strip {
       max-width: 1200px;
       margin: 10px auto 0;
@@ -113,7 +111,6 @@
     }
     .status-group { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 
-    /* Pills */
     .pill {
       display: inline-flex;
       align-items: center;
@@ -132,7 +129,6 @@
     .pill-flash { background: #ffedd5; color: #9a3412; border-color: #fdba74; font-weight: 800; }
     .pill-drop { background: #dcfce7; color: #15803d; border-color: #86efac; font-weight: 800; }
 
-    /* Buttons */
     .btn {
       border: 1px solid var(--border);
       background: var(--surface);
@@ -151,7 +147,6 @@
     .btn-accent { background: var(--accent); color: #fff; border-color: var(--accent); }
     .btn-danger { background: var(--danger); color: #fff; border-color: var(--danger); }
 
-    /* Panels & Forms */
     .panel {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -170,13 +165,12 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       font: inherit;
-      font-size: 16px; /* Prevents iOS Safari auto-zoom on focus */
+      font-size: 16px;
       background: #fff;
       color: var(--text);
     }
     textarea { min-height: 82px; resize: vertical; }
 
-    /* Ads Grid */
     .ads-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
@@ -214,7 +208,6 @@
       background: #fafcfb;
     }
 
-    /* Photo Previews */
     .preview-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
     .preview-item {
       position: relative;
@@ -250,7 +243,6 @@
       font-weight: 700;
     }
 
-    /* Chat */
     .chat-layout {
       display: grid;
       grid-template-columns: 280px 1fr;
@@ -299,7 +291,6 @@
       margin-bottom: 8px;
     }
 
-    /* Tables */
     table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
     th, td {
       padding: 8px;
@@ -309,7 +300,6 @@
     }
     th { background: var(--surface-2); font-weight: 700; }
 
-    /* Modals */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -338,7 +328,6 @@
       margin-bottom: 10px;
     }
 
-    /* Toast */
     .toast-box {
       position: fixed;
       bottom: calc(16px + env(safe-area-inset-bottom));
@@ -656,7 +645,6 @@
           </div>
           <div class="ad-meta" id="sellerGpsHint" style="margin-bottom:10px;">Approximate area grid (~1.1 km) is used to protect seller privacy.</div>
 
-          <!-- PHOTOS: UPLOAD (GALLERY/FILES) + CAPTURE (MOBILE CAMERA) -->
           <div class="grid-2" style="margin-bottom:10px;">
             <div class="form-group">
               <label for="adPhotosInput">Upload Photos (Gallery / Files, max 6)</label>
@@ -670,7 +658,6 @@
           <div id="adUploadProgressText" class="ad-meta"></div>
           <div id="adPhotoPreviews" class="preview-grid" style="margin-bottom:10px;"></div>
 
-          <!-- VIDEO: LINK + UPLOAD (GALLERY/FILES) + CAPTURE (MOBILE CAMERA) -->
           <div class="form-group" style="margin-bottom:10px;">
             <label for="adVideoUrl">Video Walkthrough Link (Optional — YouTube, Drive, or MP4)</label>
             <input id="adVideoUrl" type="url" placeholder="https://youtube.com/... or https://.../demo.mp4" />
@@ -970,7 +957,7 @@
     const ALLOWED_IMAGE_MIMES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
     const ALLOWED_VIDEO_MIMES = new Set(["video/mp4", "video/webm", "video/quicktime", "video/3gpp"]);
     const ALLOWED_VIDEO_EXTS = new Set(["mp4", "webm", "mov", "m4v", "3gp"]);
-    const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB for mobile recordings
+    const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
     const CITY_COORDS = {
       bhopal: { lat: 23.2599, lng: 77.4126, state: "Madhya Pradesh", district: "Bhopal" },
@@ -2155,7 +2142,6 @@
       const catErr = validateCategorySpecificFields(category);
       if (catErr) { showToast(catErr); return; }
 
-      // Duplicate / Spam Ad Detector
       const duplicateAd = [...state.myAds, ...state.ads].find((x) => {
         if (existingAd && (x.id === existingAd.id || x._cloudId === existingAd._cloudId)) return false;
         const sameUser = (x.user_id || "guest") === (state.currentUser?.id || "guest");
@@ -3117,60 +3103,102 @@
         });
     }
 
-    async function handleSendMessage(e) {
-      e.preventDefault();
-      if (!supabaseClient || !state.currentUser || !state.activeConversationId) {
-        showToast("Select a conversation while signed in.");
-        return;
-      }
-      const conversationId = state.activeConversationId;
-      const senderId = state.currentUser.id;
-      const conv = state.conversations.find((c) => c.id === conversationId);
-      if (conv && state.blockedUsers.includes(conv.buyer_id === senderId ? conv.seller_id : conv.buyer_id)) {
-        showToast("Cannot send message to a blocked user.");
-        return;
-      }
-      const input = document.getElementById("chatMessageInput");
-      const fileInput = document.getElementById("chatImageInput");
-      const sendBtn = document.getElementById("sendMessageBtn");
-      const body = input.value.trim();
-      let imageUrl = "";
-      let uploadedPath = null;
-      if (!body && (!fileInput.files || !fileInput.files[0])) return;
-      sendBtn.disabled = true;
-      try {
-        if (fileInput.files && fileInput.files[0]) {
-          if (!navigator.onLine) { showToast("Chat images require an active internet connection."); return; }
-          const compressed = await compressImageFile(fileInput.files[0], 900, 0.75);
-          const uploaded = await uploadBlobToStorage(compressed, "chat");
-          if (uploaded.isLocalDataUrl || !uploaded.url) throw new Error("Could not upload chat image to Supabase Storage.");
-          imageUrl = uploaded.url;
-          uploadedPath = uploaded.storagePath || null;
-        }
-        const { error } = await supabaseClient.from("messages").insert([
-          { conversation_id: conversationId, sender_id: senderId, body, image_url: imageUrl }
-        ]);
-        if (error) {
-          if (uploadedPath) await deleteStoragePaths([uploadedPath]);
-          showToast(`Send failed: ${error.message}`);
-          return;
-        }
-        await supabaseClient.from("conversations")
-          .update({ last_message: body || "[Image]", last_message_at: new Date().toISOString() })
-          .eq("id", conversationId);
-        if (state.activeConversationId === conversationId) {
-          input.value = "";
-          fileInput.value = "";
-          await selectConversation(conversationId);
-        }
-        await loadConversations();
-      } catch (err) {
-        if (uploadedPath) await deleteStoragePaths([uploadedPath]);
-        showToast(err.message || "Could not send message.");
-      } finally {
-        sendBtn.disabled = false;
-      }
+   async function handleSendMessage(e) {
+  e.preventDefault();
+  if (!supabaseClient || !state.currentUser || !state.activeConversationId) {
+    showToast("Select a conversation while signed in.");
+    return;
+  }
+  const conversationId = state.activeConversationId;
+  const senderId = state.currentUser.id;
+  let conv = state.conversations.find((c) => c.id === conversationId);
+
+  if (!conv && navigator.onLine) {
+    const { data: fetchedConv } = await supabaseClient
+      .from("conversations")
+      .select("*")
+      .eq("id", conversationId)
+      .maybeSingle();
+    if (fetchedConv) conv = fetchedConv;
+  }
+
+  let recipientId = conv
+    ? (conv.buyer_id === senderId ? conv.seller_id : conv.buyer_id)
+    : null;
+
+  if (!recipientId && conv?.ad_id) {
+    const adObj = [...state.ads, ...state.myAds, ...loadJson(STORAGE_KEYS.ads, [])].find(
+      (x) => x.id === conv.ad_id
+    );
+    if (adObj?.user_id && adObj.user_id !== "guest") {
+      recipientId = adObj.user_id;
     }
+  }
+
+  if (!recipientId) {
+    showToast("Recipient ID nahi mil payi. Kripya conversation dobara open karein.");
+    return;
+  }
+
+  if (state.blockedUsers.includes(recipientId)) {
+    showToast("Cannot send message to a blocked user.");
+    return;
+  }
+
+  const input = document.getElementById("chatMessageInput");
+  const fileInput = document.getElementById("chatImageInput");
+  const sendBtn = document.getElementById("sendMessageBtn");
+  const body = input.value.trim();
+  let imageUrl = "";
+  let uploadedPath = null;
+  if (!body && (!fileInput.files || !fileInput.files[0])) return;
+  sendBtn.disabled = true;
+  try {
+    if (fileInput.files && fileInput.files[0]) {
+      if (!navigator.onLine) {
+        showToast("Chat images require an active internet connection.");
+        return;
+      }
+      const compressed = await compressImageFile(fileInput.files[0], 900, 0.75);
+      const uploaded = await uploadBlobToStorage(compressed, "chat");
+      if (uploaded.isLocalDataUrl || !uploaded.url) {
+        throw new Error("Could not upload chat image to Supabase Storage.");
+      }
+      imageUrl = uploaded.url;
+      uploadedPath = uploaded.storagePath || null;
+    }
+    const { error } = await supabaseClient.from("messages").insert([
+      {
+        conversation_id: conversationId,
+        ad_id: conv?.ad_id || null,
+        sender_id: senderId,
+        recipient_id: recipientId,
+        body,
+        image_url: imageUrl
+      }
+    ]);
+    if (error) {
+      if (uploadedPath) await deleteStoragePaths([uploadedPath]);
+      showToast(`Send failed: ${error.message}`);
+      return;
+    }
+    await supabaseClient
+      .from("conversations")
+      .update({ last_message: body || "[Image]", last_message_at: new Date().toISOString() })
+      .eq("id", conversationId);
+    if (state.activeConversationId === conversationId) {
+      input.value = "";
+      fileInput.value = "";
+      await selectConversation(conversationId);
+    }
+    await loadConversations();
+  } catch (err) {
+    if (uploadedPath) await deleteStoragePaths([uploadedPath]);
+    showToast(err.message || "Could not send message.");
+  } finally {
+    sendBtn.disabled = false;
+  }
+}
 
     function openReportModal(targetType, targetId, adId) {
       document.getElementById("reportTargetType").value = targetType;
